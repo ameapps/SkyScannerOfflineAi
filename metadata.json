@@ -1,0 +1,6 @@
+{
+  "name": "SkyTracker Offline GPS",
+  "description": "Visualizzatore di rotta aerea in tempo reale 100% offline con GPS, mappa vettoriale d'Europa, calcolo ETE rimanente e gestione rotte di volo in modalità aereo.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@layer utilities {
+  @keyframes fadeIn {
+    from {
+      opacity: 0;
+      transform: scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .animate-fadeIn {
+    animation: fadeIn 0.18s ease-out forwards;
+  }
+}
+
+/* Custom scrollbars for clean aviation radar look */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #090d16;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+.scrollbar-none {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* OpenLayers dark aviation control styling */
+.ol-scale-line {
+  background: rgba(15, 23, 42, 0.82) !important;
+  border: 1px solid rgba(51, 65, 85, 0.8) !important;
+  border-radius: 8px !important;
+  padding: 3px 6px !important;
+  bottom: 10px !important;
+  left: 10px !important;
+}
+.ol-scale-line-inner {
+  color: #cbd5e1 !important;
+  border-color: #38bdf8 !important;
+  font-family: ui-monospace, SFMono-Regular, monospace !important;
+  font-size: 10px !important;
+}
+.ol-attribution {
+  background: rgba(15, 23, 42, 0.72) !important;
+  border-radius: 6px !important;
+  bottom: 8px !important;
+  right: 8px !important;
+}
+.ol-attribution ul {
+  color: #94a3b8 !important;
+  font-size: 9px !important;
+}
+.ol-attribution a {
+  color: #38bdf8 !important;
+}
+.ol-attribution button {
+  background: rgba(30, 41, 59, 0.9) !important;
+  color: #cbd5e1 !important;
+}
