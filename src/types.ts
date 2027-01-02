@@ -86,6 +86,7 @@ export interface AppSettings {
   showCities: boolean;
   showWaypoints: boolean;
   showRangeRings: boolean;
+  showRealGpsModeButton: boolean;
   autoCenterOnAircraft: boolean;
   soundAlerts: boolean;
   simulationSpeed: number; // 1, 5, 10, 20, 50

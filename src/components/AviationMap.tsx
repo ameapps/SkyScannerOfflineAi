@@ -28,13 +28,14 @@ import {
   Plus,
   Minus,
   Crosshair,
-  Compass,
   Layers,
   MapPin,
   Radio,
   ShieldCheck,
   Download,
-  Map as MapIcon
+  Map as MapIcon,
+  Maximize2,
+  Minimize2
 } from 'lucide-react';
 import { OfflineMapInfoModal } from './OfflineMapInfoModal';
 
@@ -45,6 +46,8 @@ interface AviationMapProps {
   flightTrail: { lat: number; lon: number }[];
   telemetry: FlightTelemetry | null;
   settings: AppSettings;
+  isFullscreen: boolean;
+  onToggleFullscreen: () => void;
   onUpdateSettings: (newSettings: Partial<AppSettings>) => void;
   onSelectRoute?: (route: FlightRoute) => void;
 }
@@ -70,6 +73,8 @@ export const AviationMap: React.FC<AviationMapProps> = ({
   flightTrail,
   telemetry,
   settings,
+  isFullscreen,
+  onToggleFullscreen,
   onUpdateSettings
 }) => {
   const mapTargetRef = useRef<HTMLDivElement | null>(null);
@@ -391,7 +396,14 @@ export const AviationMap: React.FC<AviationMapProps> = ({
 
     mapInstanceRef.current = map;
 
+    // Automatically sync OpenLayers viewport size when HUD collapses/expands or fullscreen toggles
+    const resizeObserver = new ResizeObserver(() => {
+      map.updateSize();
+    });
+    resizeObserver.observe(mapTargetRef.current);
+
     return () => {
+      resizeObserver.disconnect();
       map.setTarget(undefined);
       mapInstanceRef.current = null;
     };
@@ -712,147 +724,145 @@ export const AviationMap: React.FC<AviationMapProps> = ({
 
   return (
     <div className="flex flex-col w-full h-full overflow-hidden bg-slate-950">
-      {/* Horizontal Scrollable Map Controls Bar (Outside map, touch-friendly on mobile) */}
-      <div
-        id="map-horizontal-toolbar"
-        className="w-full bg-slate-950/95 border-b border-slate-800/90 px-3 py-2 flex items-center gap-2 overflow-x-auto whitespace-nowrap scrollbar-none shadow-md z-10 shrink-0"
-      >
-        {/* Recenter on Aircraft Button */}
-        <button
-          id="btn-recenter-plane"
-          onClick={recenterOnAircraft}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition-all shrink-0 cursor-pointer ${
-            isFollowingAircraft
-              ? 'bg-cyan-500 text-slate-950 border-cyan-300 font-bold shadow-md shadow-cyan-500/20'
-              : 'bg-slate-900 text-cyan-400 border-slate-700 hover:bg-slate-800 hover:border-cyan-500/40'
-          }`}
-          title="Centra la visuale sull'aereo in volo"
+      {/* Compact Horizontal Scrollable Map Controls Bar (hidden when in Full Screen mode) */}
+      {!isFullscreen && (
+        <div
+          id="map-horizontal-toolbar"
+          className="w-full bg-slate-950/95 border-b border-slate-800/90 px-3 py-1.5 flex items-center gap-1.5 overflow-x-auto whitespace-nowrap scrollbar-none shadow-md z-10 shrink-0"
         >
-          <Crosshair className="w-3.5 h-3.5 shrink-0" />
-          <span>Centra Aereo</span>
-        </button>
-
-        {/* Fit Active Route Button */}
-        {activeRoute && (
+          {/* Full Screen Map Toggle */}
           <button
-            id="btn-fit-route"
-            onClick={fitActiveRoute}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-amber-400 border border-slate-700 hover:border-amber-500/40 text-xs font-semibold transition-all shrink-0 cursor-pointer"
-            title="Inquadra l'intera rotta di volo"
+            id="btn-map-fullscreen"
+            onClick={onToggleFullscreen}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white border border-slate-700 hover:border-cyan-400 text-xs font-semibold transition-all shrink-0 cursor-pointer"
+            title="Visualizza la mappa a schermo intero"
           >
-            <Navigation className="w-3.5 h-3.5 shrink-0" />
-            <span>Intera Rotta</span>
+            <Maximize2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>Schermo Intero</span>
           </button>
-        )}
 
-        {/* Zoom In Button */}
-        <button
-          id="btn-zoom-in"
-          onClick={zoomIn}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 hover:border-slate-600 text-xs font-semibold transition-all shrink-0 cursor-pointer"
-          title="Aumenta ingrandimento (+)"
-        >
-          <Plus className="w-3.5 h-3.5 shrink-0" />
-          <span>Zoom +</span>
-        </button>
+          {/* Recenter on Aircraft Button */}
+          <button
+            id="btn-recenter-plane"
+            onClick={recenterOnAircraft}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all shrink-0 cursor-pointer ${
+              isFollowingAircraft
+                ? 'bg-cyan-500 text-slate-950 border-cyan-300 font-bold'
+                : 'bg-slate-900 text-cyan-400 border-slate-700 hover:bg-slate-800'
+            }`}
+            title="Centra la visuale sull'aereo in volo"
+          >
+            <Crosshair className="w-3.5 h-3.5 shrink-0" />
+            <span>Centra</span>
+          </button>
 
-        {/* Zoom Out Button */}
-        <button
-          id="btn-zoom-out"
-          onClick={zoomOut}
-          className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-slate-200 border border-slate-700 hover:border-slate-600 text-xs font-semibold transition-all shrink-0 cursor-pointer"
-          title="Riduci ingrandimento (-)"
-        >
-          <Minus className="w-3.5 h-3.5 shrink-0" />
-          <span>Zoom -</span>
-        </button>
-
-        {/* OpenLayers Base Map Style Switcher */}
-        <button
-          id="btn-cycle-map-style"
-          onClick={cycleTileStyle}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-sky-300 border border-sky-500/40 text-xs font-semibold transition-all shrink-0 cursor-pointer"
-          title="Cambia stile mappa OpenLayers (Dark / OSM / Chiara / Solo Vettoriale)"
-        >
-          <MapIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-          <span>Mappa: {tileStyleConfig.shortLabel}</span>
-        </button>
-
-        {/* Offline Tiles Download & Status Modal Trigger */}
-        <button
-          id="btn-offline-map-badge"
-          onClick={() => setIsOfflineModalOpen(true)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-mono transition-all shrink-0 cursor-pointer ${
-            cachedTilesCount > 0
-              ? 'bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border-emerald-500/50'
-              : 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
-          }`}
-          title="Scarica e gestisci i tile offline per il tragitto Italia - Grecia"
-        >
-          {cachedTilesCount > 0 ? (
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-          ) : (
-            <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+          {/* Fit Active Route Button */}
+          {activeRoute && (
+            <button
+              id="btn-fit-route"
+              onClick={fitActiveRoute}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-amber-400 border border-slate-700 text-xs font-semibold transition-all shrink-0 cursor-pointer"
+              title="Inquadra l'intera rotta di volo"
+            >
+              <Navigation className="w-3.5 h-3.5 shrink-0" />
+              <span>Rotta</span>
+            </button>
           )}
-          <span>
-            {cachedTilesCount > 0 ? `Tile Offline (${cachedTilesCount})` : 'Scarica Tile Offline'}
-          </span>
-        </button>
 
-        {/* Toggle Airports Overlay */}
-        <button
-          id="btn-toggle-airports"
-          onClick={() => setShowAirportsOverlay(!showAirportsOverlay)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all shrink-0 cursor-pointer ${
-            showAirportsOverlay
-              ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40'
-              : 'bg-slate-900/60 text-slate-400 border-slate-800'
-          }`}
-          title="Mostra / Nascondi aeroporti europei"
-        >
-          <MapPin className="w-3.5 h-3.5 shrink-0" />
-          <span>Aeroporti</span>
-        </button>
+          {/* Zoom +/- */}
+          <div className="flex items-center rounded-lg overflow-hidden border border-slate-700 shrink-0">
+            <button
+              id="btn-zoom-in"
+              onClick={zoomIn}
+              className="px-2 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 border-r border-slate-700 cursor-pointer"
+              title="Zoom +"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              id="btn-zoom-out"
+              onClick={zoomOut}
+              className="px-2 py-1.5 bg-slate-900 hover:bg-slate-800 text-slate-200 cursor-pointer"
+              title="Zoom -"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+          </div>
 
-        {/* Toggle VOR Radio NavAids */}
-        <button
-          id="btn-toggle-navaids"
-          onClick={() => setShowNavAidsOverlay(!showNavAidsOverlay)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all shrink-0 cursor-pointer ${
-            showNavAidsOverlay
-              ? 'bg-purple-950/60 text-purple-300 border-purple-500/40'
-              : 'bg-slate-900/60 text-slate-400 border-slate-800'
-          }`}
-          title="Mostra / Nascondi radioassistenze aeronautiche VOR"
-        >
-          <Radio className="w-3.5 h-3.5 shrink-0" />
-          <span>VOR / Radio</span>
-        </button>
+          {/* OpenLayers Base Map Style Switcher */}
+          <button
+            id="btn-cycle-map-style"
+            onClick={cycleTileStyle}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-sky-300 border border-sky-500/40 text-xs font-semibold transition-all shrink-0 cursor-pointer"
+            title="Cambia stile mappa OpenLayers"
+          >
+            <MapIcon className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+            <span>{tileStyleConfig.shortLabel}</span>
+          </button>
 
-        {/* Toggle Cities */}
-        <button
-          id="btn-toggle-cities"
-          onClick={() => setShowCitiesOverlay(!showCitiesOverlay)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-medium transition-all shrink-0 cursor-pointer ${
-            showCitiesOverlay
-              ? 'bg-amber-950/60 text-amber-300 border-amber-500/40'
-              : 'bg-slate-900/60 text-slate-400 border-slate-800'
-          }`}
-          title="Mostra / Nascondi città di riferimento"
-        >
-          <Layers className="w-3.5 h-3.5 shrink-0" />
-          <span>Città</span>
-        </button>
+          {/* Offline Tiles Download & Status Modal Trigger */}
+          <button
+            id="btn-offline-map-badge"
+            onClick={() => setIsOfflineModalOpen(true)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-mono transition-all shrink-0 cursor-pointer ${
+              cachedTilesCount > 0
+                ? 'bg-emerald-950/60 hover:bg-emerald-900/60 text-emerald-300 border-emerald-500/50'
+                : 'bg-slate-900 hover:bg-slate-800 text-emerald-300 border-emerald-500/40'
+            }`}
+            title="Scarica e gestisci i tile offline"
+          >
+            {cachedTilesCount > 0 ? (
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            ) : (
+              <Download className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            )}
+            <span>{cachedTilesCount > 0 ? `Offline (${cachedTilesCount})` : 'Tile Offline'}</span>
+          </button>
 
-        {/* Heading Indicator Badge */}
-        <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-900/80 border border-slate-800 text-slate-300 text-xs font-mono shrink-0">
-          <Compass
-            className="w-3.5 h-3.5 text-cyan-400 transition-transform duration-300 shrink-0"
-            style={{ transform: `rotate(${telemetry?.headingDeg ?? 0}deg)` }}
-          />
-          <span>HDG: {telemetry ? `${telemetry.headingDeg.toString().padStart(3, '0')}°` : '---°'}</span>
+          {/* Layer Toggles */}
+          <button
+            id="btn-toggle-airports"
+            onClick={() => setShowAirportsOverlay(!showAirportsOverlay)}
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-medium shrink-0 cursor-pointer ${
+              showAirportsOverlay
+                ? 'bg-cyan-950/60 text-cyan-300 border-cyan-500/40'
+                : 'bg-slate-900/60 text-slate-400 border-slate-800'
+            }`}
+            title="Mostra / Nascondi aeroporti"
+          >
+            <MapPin className="w-3.5 h-3.5 shrink-0" />
+            <span>Aeroporti</span>
+          </button>
+
+          <button
+            id="btn-toggle-navaids"
+            onClick={() => setShowNavAidsOverlay(!showNavAidsOverlay)}
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-medium shrink-0 cursor-pointer ${
+              showNavAidsOverlay
+                ? 'bg-purple-950/60 text-purple-300 border-purple-500/40'
+                : 'bg-slate-900/60 text-slate-400 border-slate-800'
+            }`}
+            title="Mostra / Nascondi radioassistenze VOR"
+          >
+            <Radio className="w-3.5 h-3.5 shrink-0" />
+            <span>VOR</span>
+          </button>
+
+          <button
+            id="btn-toggle-cities"
+            onClick={() => setShowCitiesOverlay(!showCitiesOverlay)}
+            className={`flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-medium shrink-0 cursor-pointer ${
+              showCitiesOverlay
+                ? 'bg-amber-950/60 text-amber-300 border-amber-500/40'
+                : 'bg-slate-900/60 text-slate-400 border-slate-800'
+            }`}
+            title="Mostra / Nascondi città"
+          >
+            <Layers className="w-3.5 h-3.5 shrink-0" />
+            <span>Città</span>
+          </button>
         </div>
-      </div>
+      )}
 
       {/* Main Interactive OpenLayers Map Area */}
       <div
@@ -868,6 +878,34 @@ export const AviationMap: React.FC<AviationMapProps> = ({
             <span>
               Sorvolo: <strong className="text-slate-100">{telemetry.currentTerritory}</strong>
             </span>
+          </div>
+        )}
+
+        {/* Floating Fullscreen Exit + Minimal Controls when in Full Screen Mode */}
+        {isFullscreen && (
+          <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
+            <button
+              id="btn-fullscreen-recenter"
+              onClick={recenterOnAircraft}
+              className={`p-2 rounded-xl border backdrop-blur-md shadow-xl transition-all cursor-pointer ${
+                isFollowingAircraft
+                  ? 'bg-cyan-500 text-slate-950 border-cyan-300'
+                  : 'bg-slate-900/90 text-cyan-400 border-slate-700 hover:bg-slate-800'
+              }`}
+              title="Centra sull'aereo"
+            >
+              <Crosshair className="w-4 h-4" />
+            </button>
+
+            <button
+              id="btn-exit-map-fullscreen"
+              onClick={onToggleFullscreen}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900/95 hover:bg-slate-800 text-white border border-cyan-400/60 text-xs font-bold backdrop-blur-md shadow-2xl transition-all cursor-pointer"
+              title="Torna alla visualizzazione compatta con dashboard e controlli"
+            >
+              <Minimize2 className="w-4 h-4 text-cyan-400" />
+              <span>Vista Compatta</span>
+            </button>
           </div>
         )}
       </div>

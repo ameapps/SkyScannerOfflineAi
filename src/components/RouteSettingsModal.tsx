@@ -2,8 +2,7 @@ import React, { useState } from 'react';
 import { FlightRoute, Airport, AppSettings, UnitSystem, TileStyleId } from '../types';
 import { EUROPEAN_AIRPORTS } from '../data/airportsData';
 import { TILE_STYLES } from '../utils/offlineTileStore';
-import { PWAInstallButton } from './PWAInstallButton';
-import { X, Plus, Trash2, Check, Plane, Settings, Sliders, Radio, Info, HelpCircle, Download, FileArchive, Smartphone } from 'lucide-react';
+import { X, Plus, Trash2, Check, Plane, Settings, Sliders, Radio, Info, HelpCircle, Download, FileArchive } from 'lucide-react';
 
 interface RouteSettingsModalProps {
   isOpen: boolean;
@@ -274,7 +273,6 @@ export const RouteSettingsModal: React.FC<RouteSettingsModalProps> = ({
                         className="flex-1 cursor-pointer"
                         onClick={() => {
                           onSelectRoute(r);
-                          onClose();
                         }}
                       >
                         <div className="flex items-center gap-2">
@@ -306,7 +304,6 @@ export const RouteSettingsModal: React.FC<RouteSettingsModalProps> = ({
                           <button
                             onClick={() => {
                               onSelectRoute(r);
-                              onClose();
                             }}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-cyan-600 hover:bg-cyan-500 text-white transition-all shadow"
                           >
@@ -626,6 +623,22 @@ export const RouteSettingsModal: React.FC<RouteSettingsModalProps> = ({
                     className="w-4 h-4 rounded text-cyan-500"
                   />
                 </div>
+
+                <div className="flex items-center justify-between text-xs pt-1 border-t border-slate-700/60">
+                  <div>
+                    <span className="block">Mostra Pulsante "GPS Reale"</span>
+                    <span className="text-[11px] text-slate-400">
+                      Nascosto di default (puoi già usare Auto-GPS nel Simulatore)
+                    </span>
+                  </div>
+                  <input
+                    id="chk-show-real-gps-btn"
+                    type="checkbox"
+                    checked={Boolean(settings.showRealGpsModeButton)}
+                    onChange={(e) => onUpdateSettings({ showRealGpsModeButton: e.target.checked })}
+                    className="w-4 h-4 rounded text-cyan-500 cursor-pointer shrink-0 ml-3"
+                  />
+                </div>
               </div>
 
               {/* OpenLayers Base Map Style */}
@@ -647,20 +660,6 @@ export const RouteSettingsModal: React.FC<RouteSettingsModalProps> = ({
                       {TILE_STYLES[sid].shortLabel}
                     </button>
                   ))}
-                </div>
-              </div>
-
-              {/* PWA Offline Installation Card */}
-              <div className="p-3.5 rounded-xl bg-cyan-950/35 border border-cyan-500/40 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-cyan-300 uppercase tracking-wider">
-                  <Smartphone className="w-4 h-4 text-cyan-400" />
-                  <span>Installa App Offline (PWA su Android / iOS)</span>
-                </div>
-                <p className="text-xs text-slate-300">
-                  Una volta pubblicata su GitHub Pages (HTTPS), chiunque può installare SkyTracker direttamente da Chrome Android o Safari iOS sulla schermata Home e usarla <strong>100% offline in modalità aereo</strong>, salvando la sessione di volo anche chiudendo il browser.
-                </p>
-                <div className="pt-1">
-                  <PWAInstallButton />
                 </div>
               </div>
 

@@ -7,6 +7,7 @@ import { FlightControlBar } from './components/FlightControlBar';
 import { RouteSettingsModal } from './components/RouteSettingsModal';
 import { RouteQuickSelector } from './components/RouteQuickSelector';
 import { OfflineIndicator } from './components/OfflineIndicator';
+import { ConfirmActionModal, ConfirmDialogConfig } from './components/ConfirmActionModal';
 import {
   calculateFlightTelemetry,
   interpolateGreatCirclePoint,
@@ -29,6 +30,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   showCities: true,
   showWaypoints: true,
   showRangeRings: true,
+  showRealGpsModeButton: false,
   autoCenterOnAircraft: true,
   soundAlerts: false,
   simulationSpeed: 5
@@ -324,9 +326,28 @@ export default function App() {
   // Calculated Telemetry
   const [telemetry, setTelemetry] = useState<FlightTelemetry | null>(null);
 
-  // UI Modals
+  // UI Modals & Fullscreen Map State
   const [isSettingsOpen, setIsSettingsOpen] = useState<boolean>(false);
   const [isQuickSelectorOpen, setIsQuickSelectorOpen] = useState<boolean>(false);
+  const [isMapFullscreen, setIsMapFullscreen] = useState<boolean>(false);
+  const [confirmDialog, setConfirmDialog] = useState<ConfirmDialogConfig | null>(null);
+
+  // If user hides the GPS Reale button in preferences, fall back cleanly to simulation mode
+  useEffect(() => {
+    if (!settings.showRealGpsModeButton && mode === 'real-gps') {
+      setMode('simulation');
+    }
+  }, [settings.showRealGpsModeButton, mode]);
+
+  // Allow Escape key to exit full-screen map mode
+  useEffect(() => {
+    if (!isMapFullscreen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMapFullscreen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMapFullscreen]);
 
   // Keep latest session state in ref for flush on visibilitychange / pagehide
   const sessionSnapshotRef = useRef<FlightSession>({
@@ -729,8 +750,16 @@ export default function App() {
     setSimProgress(targetProgress);
   };
 
+  // Determine whether an active flight already has meaningful progress worth protecting
+  const hasActiveFlightProgress = (): boolean => {
+    if (mode === 'simulation') {
+      return liveProgress > 0.005 || flightTrail.length > 2;
+    }
+    return flightTrail.length > 2 || Date.now() - flightStartTime > 60 * 1000;
+  };
+
   // Fix/anchor the currently inspected slider position as the NEW real flight position
-  const handleAnchorCurrentPosition = () => {
+  const executeAnchorCurrentPosition = () => {
     const now = Date.now();
     const target = Math.max(0, Math.min(1, simProgress));
     setRealAnchorProgress(target);
@@ -741,6 +770,28 @@ export default function App() {
       const loc = computeSimulatedLocation(activeRoute, target, now);
       setFlightTrail([{ lat: loc.lat, lon: loc.lon }]);
     }
+  };
+
+  const handleAnchorCurrentPosition = () => {
+    if (Math.abs(simProgress - liveProgress) <= 0.005) {
+      setIsPreviewing(false);
+      return;
+    }
+
+    if (hasActiveFlightProgress()) {
+      const targetPct = Math.round(simProgress * 100);
+      const currentPct = Math.round(liveProgress * 100);
+      setConfirmDialog({
+        title: 'Sovrascrivere la posizione reale?',
+        message: `Vuoi impostare ${targetPct}% come nuova posizione reale del volo? Il riferimento attuale (${currentPct}%) e la traccia precedente verranno sostituiti.`,
+        confirmLabel: `Fissa al ${targetPct}%`,
+        tone: 'warning',
+        onConfirm: executeAnchorCurrentPosition
+      });
+      return;
+    }
+
+    executeAnchorCurrentPosition();
   };
 
   // Jump slider back to the true ticking flight progress (preserving history so Undo can revisit preview)
@@ -806,8 +857,8 @@ export default function App() {
     setSimSpeedMultiplier(newSpeed);
   };
 
-  // Handlers for Routes & Session Management
-  const handleSelectRoute = (route: FlightRoute) => {
+  // Handlers for Routes & Session Management (with confirmation protection for active flights)
+  const executeSelectRoute = (route: FlightRoute) => {
     const now = Date.now();
     setActiveRouteId(route.id);
     setFlightStartTime(now);
@@ -819,9 +870,36 @@ export default function App() {
     setHistoryState({ items: [], index: -1 });
     const startLoc = computeSimulatedLocation(route, 0, now);
     setFlightTrail([{ lat: startLoc.lat, lon: startLoc.lon }]);
+    setIsQuickSelectorOpen(false);
+    setIsSettingsOpen(false);
   };
 
-  const handleResetFlightSession = () => {
+  const handleSelectRoute = (route: FlightRoute) => {
+    if (route.id === activeRouteId) {
+      setIsQuickSelectorOpen(false);
+      setIsSettingsOpen(false);
+      return;
+    }
+
+    if (hasActiveFlightProgress()) {
+      const pct = Math.round(liveProgress * 100);
+      const currentLabel = activeRoute
+        ? `${activeRoute.departure.iata} ➔ ${activeRoute.destination.iata}`
+        : 'il volo attuale';
+      setConfirmDialog({
+        title: 'Avviare un nuovo volo su un’altra rotta?',
+        message: `Hai già un viaggio in corso (${currentLabel}${mode === 'simulation' ? ` al ${pct}%` : ''}). Passando a ${route.departure.iata} ➔ ${route.destination.iata} l'avanzamento attuale andrà perso.`,
+        confirmLabel: 'Cambia Rotta',
+        tone: 'warning',
+        onConfirm: () => executeSelectRoute(route)
+      });
+      return;
+    }
+
+    executeSelectRoute(route);
+  };
+
+  const executeResetFlightSession = () => {
     const now = Date.now();
     setFlightStartTime(now);
     if (mode === 'simulation') {
@@ -841,18 +919,51 @@ export default function App() {
     }
   };
 
+  const handleResetFlightSession = () => {
+    if (hasActiveFlightProgress()) {
+      const pct = Math.round(liveProgress * 100);
+      const routeLabel = activeRoute
+        ? `${activeRoute.departure.iata} ➔ ${activeRoute.destination.iata}`
+        : 'questo volo';
+      setConfirmDialog({
+        title: 'Riavviare il volo da capo?',
+        message: `Sei sicuro di voler avviare un nuovo viaggio su ${routeLabel}? Lo stato di avanzamento attuale${mode === 'simulation' ? ` (${pct}%)` : ''} e la traccia percorsa andranno persi.`,
+        confirmLabel: 'Riavvia da 0%',
+        tone: 'danger',
+        onConfirm: executeResetFlightSession
+      });
+      return;
+    }
+
+    executeResetFlightSession();
+  };
+
   const handleAddRoute = (newRoute: FlightRoute) => {
     setRoutes((prev) => [newRoute, ...prev]);
   };
 
-  const handleDeleteRoute = (routeId: string) => {
-    setRoutes((prev) => prev.filter((r) => r.id !== routeId));
-    if (activeRouteId === routeId) {
-      const remaining = routes.filter((r) => r.id !== routeId);
-      if (remaining.length > 0) {
-        setActiveRouteId(remaining[0].id);
-      }
+  const executeDeleteRoute = (routeId: string) => {
+    const remaining = routes.filter((r) => r.id !== routeId);
+    setRoutes(remaining);
+    if (activeRouteId === routeId && remaining.length > 0) {
+      executeSelectRoute(remaining[0]);
     }
+  };
+
+  const handleDeleteRoute = (routeId: string) => {
+    if (activeRouteId === routeId && hasActiveFlightProgress()) {
+      const pct = Math.round(liveProgress * 100);
+      setConfirmDialog({
+        title: 'Eliminare la rotta in corso?',
+        message: `Questa rotta è attualmente in uso${mode === 'simulation' ? ` (${pct}% completato)` : ''}. Eliminandola perderai lo stato di avanzamento del volo attuale.`,
+        confirmLabel: 'Elimina Rotta',
+        tone: 'danger',
+        onConfirm: () => executeDeleteRoute(routeId)
+      });
+      return;
+    }
+
+    executeDeleteRoute(routeId);
   };
 
   const handleUpdateSettings = (newSettings: Partial<AppSettings>) => {
@@ -864,20 +975,22 @@ export default function App() {
 
   return (
     <div className="flex flex-col h-screen w-screen overflow-hidden bg-slate-950 text-slate-100 font-sans">
-      {/* Top Heads-Up Display (HUD) */}
-      <FlightHUD
-        activeRoute={activeRoute}
-        telemetry={telemetry}
-        unitSystem={settings.unitSystem}
-        onOpenRouteSelector={() => setIsQuickSelectorOpen(true)}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-      />
+      {/* Top Heads-Up Display (HUD) — hidden in full-screen map mode */}
+      {!isMapFullscreen && (
+        <FlightHUD
+          activeRoute={activeRoute}
+          telemetry={telemetry}
+          unitSystem={settings.unitSystem}
+          onOpenRouteSelector={() => setIsQuickSelectorOpen(true)}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
 
-      {/* PWA Offline Mode Banner (visible only when offline) */}
-      <OfflineIndicator />
+      {/* PWA Offline Mode Banner (visible only when offline and not full-screen) */}
+      {!isMapFullscreen && <OfflineIndicator />}
 
       {/* GPS Warning Banner if any */}
-      {mode === 'real-gps' && gpsError && (
+      {!isMapFullscreen && mode === 'real-gps' && gpsError && (
         <div className="px-4 py-2 bg-amber-950/80 border-b border-amber-500/40 text-amber-300 text-xs flex items-center gap-2 shrink-0">
           <AlertCircle className="w-4 h-4 shrink-0 text-amber-400" />
           <span>{gpsError}</span>
@@ -893,40 +1006,45 @@ export default function App() {
           flightTrail={flightTrail}
           telemetry={telemetry}
           settings={settings}
+          isFullscreen={isMapFullscreen}
+          onToggleFullscreen={() => setIsMapFullscreen((prev) => !prev)}
           onUpdateSettings={handleUpdateSettings}
           onSelectRoute={handleSelectRoute}
         />
       </main>
 
-      {/* Bottom Flight Control Bar & Mode Switcher */}
-      <FlightControlBar
-        isSimulating={mode === 'simulation'}
-        isSimPaused={isSimPaused}
-        simProgress={simProgress}
-        liveProgress={liveProgress}
-        isPreviewing={isPreviewing}
-        canUndo={canUndo}
-        canRedo={canRedo}
-        undoCount={Math.max(0, historyState.index)}
-        redoCount={historyState.index >= 0 ? Math.max(0, historyState.items.length - 1 - historyState.index) : 0}
-        onSliderUndo={handleSliderUndo}
-        onSliderRedo={handleSliderRedo}
-        onAnchorCurrentPosition={handleAnchorCurrentPosition}
-        onReturnToRealPosition={handleReturnToRealPosition}
-        onCommitSliderJump={handleCommitSliderJump}
-        simSpeedMultiplier={simSpeedMultiplier}
-        autoGpsInSim={autoGpsInSim}
-        isAutoGpsLocked={isAutoGpsLocked}
-        onToggleAutoGpsInSim={(enabled) => setAutoGpsInSim(enabled)}
-        onToggleSimPlay={handleToggleSimPlay}
-        onResetSim={handleResetFlightSession}
-        onChangeSimProgress={handlePreviewSimProgress}
-        onChangeSimSpeed={handleChangeSimSpeed}
-        onToggleMode={(m) => setMode(m)}
-        mode={mode}
-        gpsAccuracy={gpsAccuracy}
-        onOpenSettings={() => setIsSettingsOpen(true)}
-      />
+      {/* Bottom Flight Control Bar — hidden in full-screen map mode */}
+      {!isMapFullscreen && (
+        <FlightControlBar
+          isSimulating={mode === 'simulation'}
+          isSimPaused={isSimPaused}
+          simProgress={simProgress}
+          liveProgress={liveProgress}
+          isPreviewing={isPreviewing}
+          canUndo={canUndo}
+          canRedo={canRedo}
+          undoCount={Math.max(0, historyState.index)}
+          redoCount={historyState.index >= 0 ? Math.max(0, historyState.items.length - 1 - historyState.index) : 0}
+          onSliderUndo={handleSliderUndo}
+          onSliderRedo={handleSliderRedo}
+          onAnchorCurrentPosition={handleAnchorCurrentPosition}
+          onReturnToRealPosition={handleReturnToRealPosition}
+          onCommitSliderJump={handleCommitSliderJump}
+          simSpeedMultiplier={simSpeedMultiplier}
+          autoGpsInSim={autoGpsInSim}
+          isAutoGpsLocked={isAutoGpsLocked}
+          onToggleAutoGpsInSim={(enabled) => setAutoGpsInSim(enabled)}
+          onToggleSimPlay={handleToggleSimPlay}
+          onResetSim={handleResetFlightSession}
+          onChangeSimProgress={handlePreviewSimProgress}
+          onChangeSimSpeed={handleChangeSimSpeed}
+          onToggleMode={(m) => setMode(m)}
+          mode={mode}
+          showRealGpsModeButton={Boolean(settings.showRealGpsModeButton)}
+          gpsAccuracy={gpsAccuracy}
+          onOpenSettings={() => setIsSettingsOpen(true)}
+        />
+      )}
 
       {/* Settings & Route Creation Modal */}
       <RouteSettingsModal
@@ -949,6 +1067,12 @@ export default function App() {
         activeRouteId={activeRouteId}
         onSelectRoute={handleSelectRoute}
         onOpenNewRouteModal={() => setIsSettingsOpen(true)}
+      />
+
+      {/* Guard Confirmation Modal for Destructive Flight Actions */}
+      <ConfirmActionModal
+        dialog={confirmDialog}
+        onCancel={() => setConfirmDialog(null)}
       />
     </div>
   );

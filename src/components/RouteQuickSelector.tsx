@@ -54,7 +54,6 @@ export const RouteQuickSelector: React.FC<RouteQuickSelectorProps> = ({
                 key={r.id}
                 onClick={() => {
                   onSelectRoute(r);
-                  onClose();
                 }}
                 className={`p-3 rounded-xl border transition-all cursor-pointer flex items-center justify-between group ${
                   isCurrent
